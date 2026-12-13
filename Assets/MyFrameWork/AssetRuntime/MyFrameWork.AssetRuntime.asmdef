@@ -1,0 +1,5 @@
+{
+    "name": "MyFrameWork.AssetRuntime",
+    "references": ["UniTask", "YooAsset"],
+    "autoReferenced": true
+}

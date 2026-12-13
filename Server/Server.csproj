@@ -1,0 +1,15 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefineConstants>$(DefineConstants);SERVER;SERVICE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Shared/Shared.csproj" />
+    <PackageReference Include="System.CodeDom" Version="10.0.0" />
+    <PackageReference Include="System.Security.Permissions" Version="10.0.0" />
+    <PackageReference Include="UniTask" Version="2.5.10" />
+    <Compile Include="../Packages/com.gamedesigner.network/**/*.cs" Exclude="../Packages/com.gamedesigner.network/Common/Metadata.cs;../Packages/com.gamedesigner.network/Core/Serialize/Binding/UnityEngine*Bind.cs" Link="GDNet/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

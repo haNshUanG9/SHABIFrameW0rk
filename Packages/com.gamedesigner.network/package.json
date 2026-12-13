@@ -1,0 +1,6 @@
+{
+    "name": "com.gamedesigner.network",
+    "displayName": "GDNet TCP, GCP and KCP Runtime",
+    "version": "2023.1.28",
+    "description": "GameDesigner runtime subset at a6e2e98. See NOTICE.md."
+}

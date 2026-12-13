@@ -1,0 +1,4 @@
+<linker>
+    <!-- Hot-update assemblies can introduce new state enums and handlers. -->
+    <assembly fullname="MonsterLove.StateMachine.Runtime" preserve="all" />
+</linker>

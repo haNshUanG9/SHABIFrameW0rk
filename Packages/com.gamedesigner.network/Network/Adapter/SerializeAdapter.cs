@@ -1,0 +1,134 @@
+﻿using Net.Serialize;
+using Net.Share;
+using Net.System;
+
+namespace Net.Adapter
+{
+    public class SerializeDefaultAdapter : ISerializeAdapter 
+    {
+        public bool OnSerializeRpc(ISegment segment, IRpcModel model)
+        {
+            return NetConvert.Serialize(segment, model);
+        }
+
+        public bool OnDeserializeRpc(ISegment segment, IRpcModel model)
+        {
+            return NetConvert.Deserialize(segment, model);
+        }
+
+        public byte[] OnSerializeOpt(in OperationList list)
+        {
+            return BindingSerializer.SerializeObject(list).ToArray(true);
+        }
+
+        public OperationList OnDeserializeOpt(ISegment segment)
+        {
+            return BindingSerializer.DeserializeObject<OperationList>(segment, false);
+        }
+    }
+
+
+    /// <summary>
+    /// 快速序列化适配器
+    /// </summary>
+    public class SerializeAdapter : ISerializeAdapter
+    {
+        public bool OnSerializeRpc(ISegment segment, IRpcModel model)
+        {
+            return NetConvertBinary.SerializeModel(segment, model);
+        }
+
+        public bool OnDeserializeRpc(ISegment segment, IRpcModel model)
+        {
+            return NetConvertBinary.DeserializeModel(segment, model);
+        }
+
+        public byte[] OnSerializeOpt(in OperationList list)
+        {
+            return BindingSerializer.SerializeObject(list).ToArray(true);
+        }
+
+        public OperationList OnDeserializeOpt(ISegment segment)
+        {
+            return BindingSerializer.DeserializeObject<OperationList>(segment, false);
+        }
+    }
+
+    /// <summary>
+    /// 通用升级版适配器
+    /// </summary>
+    public class SerializeFastAdapter : ISerializeAdapter
+    {
+        public bool OnSerializeRpc(ISegment segment, IRpcModel model)
+        {
+            return NetConvertFast.Serialize(segment, model);
+        }
+
+        public bool OnDeserializeRpc(ISegment segment, IRpcModel model)
+        {
+            return NetConvertFast.Deserialize(segment, model);
+        }
+
+        public byte[] OnSerializeOpt(in OperationList list)
+        {
+            return BindingSerializer.SerializeObject(list).ToArray(true);
+        }
+
+        public OperationList OnDeserializeOpt(ISegment segment)
+        {
+            return BindingSerializer.DeserializeObject<OperationList>(segment, false);
+        }
+    }
+
+    /// <summary>
+    /// 快速序列化2适配器
+    /// </summary>
+    public class SerializeAdapter2 : ISerializeAdapter
+    {
+        public bool OnSerializeRpc(ISegment segment, IRpcModel model)
+        {
+            return NetConvertBinary.SerializeModel(segment, model);
+        }
+
+        public bool OnDeserializeRpc(ISegment segment, IRpcModel model)
+        {
+            return NetConvertBinary.DeserializeModel(segment, model);
+        }
+
+        public byte[] OnSerializeOpt(in OperationList list)
+        {
+            return BindingSerializer.SerializeObject(list).ToArray(true);
+        }
+
+        public OperationList OnDeserializeOpt(ISegment segment)
+        {
+            return BindingSerializer.DeserializeObject<OperationList>(segment, false);
+        }
+    }
+
+    /// <summary>
+    /// 极速序列化3适配器
+    /// </summary>
+    public class SerializeAdapter3 : ISerializeAdapter
+    {
+        public bool OnSerializeRpc(ISegment segment, IRpcModel model)
+        {
+            return BindingSerializer.SerializeModel(segment, model);
+        }
+
+        public bool OnDeserializeRpc(ISegment segment, IRpcModel model)
+        {
+            return BindingSerializer.DeserializeModel(segment, model, false);
+        }
+
+        public byte[] OnSerializeOpt(in OperationList list)
+        {
+            return BindingSerializer.SerializeObject(list).ToArray(true);
+        }
+
+        public OperationList OnDeserializeOpt(ISegment segment)
+        {
+            return BindingSerializer.DeserializeObject<OperationList>(segment, false);
+        }
+    }
+}

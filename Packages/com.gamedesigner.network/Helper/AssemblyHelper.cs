@@ -1,0 +1,705 @@
+using Net.Share;
+using Net.System;
+using System.Text;
+using System.Reflection;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+#if CORE
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using System.Runtime.Loader;
+#else
+using System;
+using System.IO;
+using System.Linq;
+using Microsoft.CSharp;
+using System.CodeDom.Compiler;
+#endif
+
+namespace Net.Helper
+{
+    /// <summary>
+    /// 程序集类型收集器接口, 比如List, Array等类型无法识别时可以进行收集
+    /// </summary>
+    public interface IAssemblyTypeHashCollect
+    {
+        /// <summary>
+        /// 收集的类型列表
+        /// </summary>
+        Type[] Types { get; }
+    }
+
+    /// <summary>
+    /// 程序集帮助类
+    /// </summary>
+    public class AssemblyHelper
+    {
+        private static readonly FastDictionary<string, Type> TypeDict = new();
+        private static readonly HashSet<string> NotTypes = new();
+        private static readonly FastDictionary<Type, uint> TypeToHash = new();
+        private static readonly FastDictionary<uint, Type> HashToType = new();
+
+#if SERVICE
+        static AssemblyHelper() => Initialize();
+#endif
+
+#if UNITY_5_3_OR_NEWER
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.BeforeSceneLoad)]
+#endif
+        internal static void Initialize()
+        {
+            TypeDict.Clear();
+            NotTypes.Clear();
+            TypeToHash.Clear();
+            HashToType.Clear();
+            GetAssemblies(assemblie => OnAssemblyLoad(null, new AssemblyLoadEventArgs(assemblie)));
+            AdditionalTypes();
+            AppDomain.CurrentDomain.AssemblyLoad -= OnAssemblyLoad;
+            AppDomain.CurrentDomain.AssemblyLoad += OnAssemblyLoad;
+        }
+
+        public static void GetAssemblies(Action<Assembly> action)
+        {
+            var assemblies = AppDomain.CurrentDomain.GetAssemblies();
+            foreach (var assemblie in assemblies)
+            {
+                try
+                {
+                    action(assemblie);
+                }
+                catch (Exception ex)
+                {
+                    NDebug.LogError($"程序集获取异常:{assemblie} -> {ex}");
+                }
+            }
+        }
+
+        public static T GetAssemblies<T>(Func<Assembly, T> action)
+        {
+            var assemblies = AppDomain.CurrentDomain.GetAssemblies();
+            foreach (var assemblie in assemblies)
+            {
+                try
+                {
+                    T item = action(assemblie);
+                    if (item != null)
+                        return item;
+                }
+                catch (Exception ex)
+                {
+                    NDebug.LogError($"程序集获取异常:{assemblie} -> {ex}");
+                }
+            }
+            return default;
+        }
+
+        public static void OnAssemblyLoad(object sender, AssemblyLoadEventArgs args)
+        {
+            try
+            {
+                var assemblie = args.LoadedAssembly;
+                if (assemblie.IsDynamic)
+                    return;
+                if (assemblie.FullName.StartsWith("UnityEditor"))
+                    return;
+                var typeCollects = new List<Type>();
+                var interfaceName = typeof(IAssemblyTypeHashCollect).ToString();
+                foreach (var type in assemblie.GetTypes())
+                {
+                    if (type.IsPointer || type.IsNotPublic || type.IsInterface || type.IsAbstract || type.IsNested)
+                        continue;
+                    if (typeof(Attribute).IsAssignableFrom(type))
+                        continue;
+                    if (typeof(Delegate).IsAssignableFrom(type))
+                        continue;
+                    if (type.GetCustomAttribute<CompilerGeneratedAttribute>() != null)
+                        continue;
+                    var typeCollect = type.GetInterface(interfaceName);
+                    if (typeCollect != null)
+                    {
+                        typeCollects.Add(type);
+                        continue;
+                    }
+                    AddHashType(type);
+                }
+                foreach (var typeCollect in typeCollects)
+                {
+                    var typeCollectIns = (IAssemblyTypeHashCollect)Activator.CreateInstance(typeCollect);
+                    foreach (var type in typeCollectIns.Types)
+                    {
+                        AddHashType(type);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                NDebug.LogError($"程序集获取异常:{ex}");
+            }
+        }
+
+        private static void AdditionalTypes()
+        {
+            //基础序列化数组
+            AddHashType<short[]>();
+            AddHashType<int[]>();
+            AddHashType<long[]>();
+            AddHashType<ushort[]>();
+            AddHashType<uint[]>();
+            AddHashType<ulong[]>();
+            AddHashType<float[]>();
+            AddHashType<double[]>();
+            AddHashType<bool[]>();
+            AddHashType<char[]>();
+            AddHashType<string[]>();
+            AddHashType<byte[]>();
+            AddHashType<sbyte[]>();
+            AddHashType<DateTime[]>();
+            AddHashType<decimal[]>();
+            //基础序列化List
+            AddHashType<List<short>>();
+            AddHashType<List<int>>();
+            AddHashType<List<long>>();
+            AddHashType<List<ushort>>();
+            AddHashType<List<uint>>();
+            AddHashType<List<ulong>>();
+            AddHashType<List<float>>();
+            AddHashType<List<double>>();
+            AddHashType<List<bool>>();
+            AddHashType<List<char>>();
+            AddHashType<List<string>>();
+            AddHashType<List<byte>>();
+            AddHashType<List<sbyte>>();
+            AddHashType<List<DateTime>>();
+            AddHashType<List<decimal>>();
+            //基础序列化List
+            AddHashType<List<short[]>>();
+            AddHashType<List<int[]>>();
+            AddHashType<List<long[]>>();
+            AddHashType<List<ushort[]>>();
+            AddHashType<List<uint[]>>();
+            AddHashType<List<ulong[]>>();
+            AddHashType<List<float[]>>();
+            AddHashType<List<double[]>>();
+            AddHashType<List<bool[]>>();
+            AddHashType<List<char[]>>();
+            AddHashType<List<string[]>>();
+            AddHashType<List<byte[]>>();
+            AddHashType<List<sbyte[]>>();
+            AddHashType<List<DateTime[]>>();
+            AddHashType<List<decimal[]>>();
+            //框架操作同步用到
+            AddHashType<Operation[]>();
+        }
+
+        public static void AddHashType<T>() => AddHashType(typeof(T));
+
+        /// <summary>
+        /// 添加类型哈希
+        /// </summary>
+        /// <param name="type"></param>
+        public static void AddHashType(Type type)
+        {
+            var typeName = type.ToString();
+            var hash = typeName.CRCU32();
+            TypeToHash.TryAdd(type, hash, false, out _);
+            if (HashToType.TryAdd(hash, type, false, out var oldValue))
+            {
+                if (oldValue == null)
+                    return;
+                var typeName1 = oldValue.ToString();
+                if (typeName != typeName1)
+                {
+                    NDebug.LogError($"哈希冲突:{typeName} -> {typeName1}");
+                }
+            }
+        }
+
+        /// <summary>
+        /// 获取类型ucrc32的哈希类型
+        /// </summary>
+        /// <param name="hash"></param>
+        /// <returns></returns>
+        public static Type GetHashType(uint hash)
+        {
+            if (!HashToType.TryGetValue(hash, out var type))
+                NDebug.LogError($"找不到类型哈希值[{hash}], 请在Main方法使用AssemblyHelper.AddHashType(typeof(某类型))进行计算类型哈希值! 或者定义你的类继承接口IAssemblyTypeHashCollect进行收集要计算的类型哈希值!");
+            return type;
+        }
+
+        /// <summary>
+        /// 获取类型ucrc32的哈希类型
+        /// </summary>
+        /// <param name="type"></param>
+        /// <returns></returns>
+        public static uint GetHashType(Type type)
+        {
+            if (!TypeToHash.TryGetValue(type, out var hash))
+                NDebug.LogError($"未计算[{type}]类的哈希值, 请在Main方法使用AssemblyHelper.AddHashType(typeof({type}))进行计算类型哈希值! 或者定义你的类继承接口IAssemblyTypeHashCollect进行收集要计算的类型哈希值!");
+            return hash;
+        }
+
+        /// <summary>
+        /// 添加后续要查找的类型
+        /// </summary>
+        /// <param name="type"></param>
+        public static void AddFindType(Type type)
+        {
+            TypeDict[type.ToString()] = type;
+        }
+
+        /// <summary>
+        /// 获取类型， 如果类型已经获取过一次则直接取，否则或查找所有程序集获取类型，如果查找到则会添加到缓存字典中，下次不需要再遍历所有程序集
+        /// </summary>
+        /// <param name="typeName"></param>
+        /// <returns></returns>
+        public static Type GetType(string typeName)
+        {
+            if (TypeDict.TryGetValue(typeName, out var type))
+                return type;
+            if (NotTypes.Contains(typeName))
+                goto JMP;
+            type = Type.GetType(typeName);
+            if (type != null)
+            {
+                TypeDict.TryAdd(typeName, type);
+                return type;
+            }
+            type = GetAssemblies(assembly =>
+            {
+                type = assembly.GetType(typeName);
+                if (type != null)
+                    return type;
+                return null;
+            });
+            if (type != null)
+            {
+                TypeDict[typeName] = type;
+                return type;
+            }
+            if (typeName.IndexOf("[") >= 0) //虽然支持了泛型和字典检测, 但是不要搞的太复杂花里胡哨的会影响性能和产生bug, 这里还有一个问题, 就是当编译il2cpp后可能也会获取不到
+            {
+                var index = typeName.IndexOf("[");
+                var itemTypeName = typeName.Substring(0, index);
+                var genericType = GetType(itemTypeName);
+                if (genericType == null)
+                    goto JMP;
+                itemTypeName = typeName.Remove(0, index + 1);
+                index = StringHelper.FindHitCount(itemTypeName, '[');
+                StringHelper.RemoveHit(ref itemTypeName, ']', index);
+                var itemTypeList = new List<Type>();
+                if (genericType.GetGenericArguments().Length == 1)
+                {
+                    var itemType = GetType(itemTypeName);
+                    if (itemType == null)
+                        goto JMP;
+                    itemTypeList.Add(itemType);
+                }
+                else
+                {
+                    var itemTypeNames = itemTypeName.Split(',');
+                    foreach (var itemTypeNameN in itemTypeNames)
+                    {
+                        var itemType = GetType(itemTypeNameN);
+                        if (itemType == null)
+                            goto JMP;
+                        itemTypeList.Add(itemType);
+                    }
+                }
+                type = genericType.MakeGenericType(itemTypeList.ToArray());
+                TypeDict[typeName] = type;
+                return type;
+            }
+            NotTypes.Add(typeName);
+        JMP: NDebug.LogError($"找不到类型:{typeName}, 类型太复杂时需要使用 AssemblyHelper.AddFindType(type) 标记后面要查找的类");
+            return null;
+        }
+
+        public static Type GetTypeNotOptimized(string typeName)
+        {
+            return GetAssemblies(assembly =>
+            {
+                var type = assembly.GetType(typeName);
+                if (type != null)
+                    return type;
+                return null;
+            });
+        }
+
+        /// <summary>
+        /// 获取代码形式的类型名称, 包括泛型,数组
+        /// </summary>
+        /// <param name="type"></param>
+        /// <param name="baseBegin"></param>
+        /// <param name="baseEnd"></param>
+        /// <param name="normalBegin"></param>
+        /// <param name="normalEnd"></param>
+        /// <param name="baseArrayBegin"></param>
+        /// <param name="baseArrayEnd"></param>
+        /// <param name="arrayBegin"></param>
+        /// <param name="arrayEnd"></param>
+        /// <param name="baseGenericBegin"></param>
+        /// <param name="baseGenericEnd"></param>
+        /// <param name="genericBegin"></param>
+        /// <param name="genericEnd"></param>
+        /// <returns></returns>
+        public static string GetTypeName(Type type,
+            string baseBegin = "", string baseEnd = "",
+            string normalBegin = "", string normalEnd = "",
+            string baseArrayBegin = "", string baseArrayEnd = "",
+            string arrayBegin = "", string arrayEnd = "",
+            string baseGenericBegin = "", string baseGenericEnd = "",
+            string genericBegin = "", string genericEnd = ""
+        )
+        {
+            string typeName;
+            if (type.IsArray)
+            {
+                var type1 = type.GetArrayItemType();
+                var typecode = Type.GetTypeCode(type1);
+                if (typecode == TypeCode.Object)
+                {
+                    var typeName1 = GetTypeName(type1, baseBegin, baseEnd, normalBegin, normalEnd, baseArrayBegin, baseArrayEnd, arrayBegin, arrayEnd, baseGenericBegin, baseGenericEnd, genericBegin, genericEnd);
+                    typeName = arrayBegin + $"{typeName1}[]" + arrayEnd;
+                }
+                else
+                {
+                    typeName = baseArrayBegin + $"{type1}[]" + baseArrayEnd;
+                }
+            }
+            else if (type.IsGenericType)
+            {
+                typeName = type.ToString();
+                var index = typeName.IndexOf("`");
+                var count = typeName.IndexOf("[");
+                typeName = typeName.Remove(index, count + 1 - index);
+                typeName = typeName.Insert(index, "<");
+                typeName = typeName.Substring(0, index + 1);
+                var genericTypes = type.GenericTypeArguments;
+                foreach (var item in genericTypes)
+                {
+                    var typecode = Type.GetTypeCode(item);
+                    if (typecode == TypeCode.Object)
+                    {
+                        var typeName1 = GetTypeName(item, baseBegin, baseEnd, normalBegin, normalEnd, baseArrayBegin, baseArrayEnd, arrayBegin, arrayEnd, baseGenericBegin, baseGenericEnd, genericBegin, genericEnd);
+                        typeName += genericBegin + $"{typeName1}" + genericEnd + ",";
+                    }
+                    else
+                    {
+                        var typeName1 = item.ToString();
+                        typeName += baseGenericBegin + $"{typeName1}" + baseGenericEnd + ",";
+                    }
+                }
+                typeName = typeName.TrimEnd(',') + ">";
+            }
+            else
+            {
+                typeName = type.ToString();
+                var typecode = Type.GetTypeCode(type);
+                if (typecode == TypeCode.Object)
+                {
+                    typeName = normalBegin + typeName.Replace("+", ".") + normalEnd;
+                }
+                else
+                {
+                    typeName = baseBegin + typeName.Replace("+", ".") + baseEnd;
+                }
+            }
+            return typeName;
+        }
+
+        /// <summary>
+        /// 获取泛型类型ToString成代码形式返回
+        /// </summary>
+        /// <param name="fullName">必须是泛型.ToString() 而不是泛型.FullName</param>
+        /// <returns></returns>
+        public static string GetCodeTypeName(string fullName)
+        {
+            var sb = new StringBuilder(fullName);
+            for (int i = 0; i < sb.Length; i++)
+            {
+                if (sb[i] == '`')
+                {
+                    sb[i++] = '<';
+                    for (int n = i; n < sb.Length; n++)
+                    {
+                        if (sb[n] != '[')
+                            continue;
+                        if (n + 1 >= sb.Length)
+                            continue;
+                        if (sb[n + 1] != ']')
+                        {
+                            sb.Remove(i, n - i + 1);
+                            break;
+                        }
+                    }
+                    for (int n = i; n < sb.Length; n++) //兼容dnlib库Type.FullName
+                    {
+                        if (sb[n] != '<')
+                            continue;
+                        sb.Remove(i, n - i + 1);
+                        break;
+                    }
+                    for (int n = sb.Length - 1; n >= 0; n--)
+                    {
+                        if (sb[n] != ']')
+                            continue;
+                        if (n - 1 < 0)
+                            continue;
+                        if (sb[n - 1] != '[')
+                        {
+                            sb[n] = '>';
+                            break;
+                        }
+                    }
+                }
+            }
+            return sb.ToString();
+        }
+
+        public static Assembly GetRunAssembly(string assemblyName)
+        {
+            return GetAssemblies(assembly =>
+            {
+                if (assembly.GetName().Name == assemblyName)
+                    return assembly;
+                return null;
+            });
+        }
+
+        public static List<Type> GetInterfaceTypes(Type interfaceType)
+        {
+            var interfaceTypes = new List<Type>();
+            GetAssemblies(assembly =>
+            {
+                var types = assembly.GetTypes();
+                foreach (var type in types)
+                {
+                    if (type.IsInterfaceType(interfaceType))
+                        interfaceTypes.Add(type);
+                }
+            });
+            return interfaceTypes;
+        }
+
+        public static List<object> GetInterfaceInstances(Type interfaceType)
+        {
+            var types = GetInterfaceTypes(interfaceType);
+            var objs = new List<object>();
+            foreach (var type in types)
+            {
+                var obj = Activator.CreateInstance(type);
+                objs.Add(obj);
+            }
+            return objs;
+        }
+
+        public static List<T> GetInterfaceInstances<T>()
+        {
+            var types = GetInterfaceTypes(typeof(T));
+            var objs = new List<T>();
+            foreach (var type in types)
+            {
+                var obj = (T)Activator.CreateInstance(type);
+                objs.Add(obj);
+            }
+            return objs;
+        }
+
+        public static Assembly DynamicBuild(string dllName, Dictionary<string, string> codes, params string[] filterNames)
+        {
+            var includeDllPaths = new HashSet<string>();
+            GetAssemblies(assemblie =>
+            {
+                if (assemblie.IsDynamic)
+                    return;
+                var path = assemblie.Location;
+                if (string.IsNullOrEmpty(path))
+                    return;
+                var name = Path.GetFileName(path);
+                if (name.Contains("mscorlib"))
+                    return;
+                bool isContains = false;
+                foreach (var filter in filterNames)
+                {
+                    if (name.Contains(filter))
+                    {
+                        isContains = true;
+                        break;
+                    }
+                }
+                if (isContains)
+                    return;
+                if (!File.Exists(path))
+                    return;
+                includeDllPaths.Add(path);
+            });
+            return DynamicBuild(dllName, codes, includeDllPaths);
+        }
+
+        public static Assembly DynamicBuild(string dllName, Dictionary<string, string> codes, HashSet<string> includeDllPaths)
+        {
+            Assembly assembly = null;
+#if !CORE && !NETSTANDARD //unity api兼容net standard 2.1
+            var provider = new CSharpCodeProvider();
+            var param = new CompilerParameters();
+            param.ReferencedAssemblies.AddRange(includeDllPaths.ToArray());
+            param.GenerateExecutable = false;
+            param.GenerateInMemory = true;
+            param.OutputAssembly = dllName;
+            param.CompilerOptions = "/optimize+ /platform:x64 /target:library /unsafe /langversion:default";
+            var codeFiles = new List<string>();
+            foreach (var code in codes)
+            {
+                var tempFile = $"{Path.GetTempPath()}{code.Key}";
+                File.WriteAllText(tempFile, code.Value);
+                codeFiles.Add(tempFile);
+            }
+            var cr = provider.CompileAssemblyFromFile(param, codeFiles.ToArray());
+            if (cr.Errors.HasErrors)
+            {
+                NDebug.LogError("编译错误：");
+                foreach (CompilerError err in cr.Errors)
+                    NDebug.LogError(err.ErrorText);
+                return assembly;
+            }
+            assembly = cr.CompiledAssembly;
+#elif CORE
+            var metadataReferences = new List<MetadataReference>();
+            foreach (var dllPath in includeDllPaths)
+                metadataReferences.Add(MetadataReference.CreateFromFile(dllPath));
+            var references = metadataReferences.ToArray();
+            var assemblyName = Path.GetRandomFileName();
+            var syntaxTrees = new List<SyntaxTree>();
+            foreach (var code in codes)
+                syntaxTrees.Add(CSharpSyntaxTree.ParseText(code.Value));
+            var compilation = CSharpCompilation.Create(assemblyName, syntaxTrees, references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release, allowUnsafe: true));
+            using (var stream = new MemoryStream())
+            {
+                var result = compilation.Emit(stream);
+                if (!result.Success)
+                {
+                    var failures = result.Diagnostics.Where(diagnostic => diagnostic.IsWarningAsError || diagnostic.Severity == DiagnosticSeverity.Error);
+                    foreach (Diagnostic diagnostic in failures)
+                        NDebug.LogError($"{diagnostic.Id}: {diagnostic.GetMessage()}");
+                    return assembly;
+                }
+                else
+                {
+                    stream.Seek(0, SeekOrigin.Begin);
+                    assembly = Assembly.Load(stream.ToArray());
+                }
+            }
+#endif
+            return assembly;
+        }
+
+        /// <summary>
+        /// 热更新加载, 可以在运行时植入dll执行一段代码
+        /// </summary>
+        /// <param name="dllPath">dll文件路径</param>
+        /// <param name="entryTypeName">入口类名称</param>
+        /// <param name="invokeMethodName">调用方法名称, 必须是静态的</param>
+        public static void HotfixLoad(string dllPath, string entryTypeName, string invokeMethodName)
+        {
+            var bytes = File.ReadAllBytes(dllPath);
+#if CORE
+            var context = new AssemblyLoadContext("Hotfix", true);
+            using (var stream = new MemoryStream(bytes))
+            {
+                var assembly = context.LoadFromStream(stream);
+                var entryType = assembly.GetType(entryTypeName);
+                if (entryType != null)
+                {
+                    var method = entryType.GetMethod(invokeMethodName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+                    method?.Invoke(null, null);
+                }
+            }
+            context.Unload();
+#else
+            var assembly = Assembly.Load(bytes);
+            var entryType = assembly.GetType(entryTypeName);
+            if (entryType != null)
+            {
+                var method = entryType.GetMethod(invokeMethodName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+                method?.Invoke(null, null);
+            }
+            //这里无法卸载程序集, 可能会导致加载的程序集越来越多, 内存可能会涨点, 性能影响应该不大
+#endif
+        }
+
+        /// <summary>
+        /// 获取所有程序集的类的方法定义attribute特性的方法
+        /// </summary>
+        /// <param name="attribute"></param>
+        /// <param name="filterNames"></param>
+        /// <returns>返回所有带有attribute特性的方法列表</returns>
+        public static List<MethodInfo> GetMethodAttributes(Type attribute, params string[] filterNames)
+        {
+            var methodsList = new List<MethodInfo>();
+            GetAssemblies(assemblie =>
+            {
+                if (assemblie.IsDynamic)
+                    return;
+                var isContains = false;
+                foreach (var filter in filterNames)
+                {
+                    if (assemblie.FullName.StartsWith(filter))
+                    {
+                        isContains = true;
+                        break;
+                    }
+                }
+                if (isContains)
+                    return;
+                var types = assemblie.GetTypes();
+                foreach (var type in types)
+                {
+                    if (!type.IsClass)
+                        continue;
+                    var methods = type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                    foreach (var method in methods)
+                    {
+                        var attributes = method.CustomAttributes;
+                        foreach (var attribute1 in attributes)
+                        {
+                            if (attribute1.AttributeType == attribute || attribute1.AttributeType.IsSubclassOf(attribute))
+                            {
+                                methodsList.Add(method);
+                                break;
+                            }
+                        }
+                    }
+                }
+            });
+            return methodsList;
+        }
+
+        public static List<string> GetAssemblieNames()
+        {
+            var list = new List<string>();
+            GetAssemblies(assemblie =>
+            {
+                if (assemblie.IsDynamic)
+                    return;
+                list.Add(assemblie.FullName);
+            });
+            return list;
+        }
+
+        /// <summary>
+        /// 获取所有程序集文件路径
+        /// </summary>
+        /// <returns></returns>
+        public static List<string> GetAssembliePaths()
+        {
+            var list = new HashSet<string>();
+            GetAssemblies(assembly =>
+            {
+                if (assembly.IsDynamic)
+                    return;
+                list.Add(assembly.Location);
+            });
+            return list.ToList();
+        }
+    }
+}

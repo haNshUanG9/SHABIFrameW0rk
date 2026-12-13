@@ -97,3 +97,23 @@ InitTestScene*.unity*
 
 # Auto-generated scenes by play mode tests
 /[Aa]ssets/[Ii]nit[Tt]est[Ss]cene*.unity*
+# Handwritten projects outside the Unity solution
+!/Server/*.csproj
+!/Shared/*.csproj
+/Server/bin/
+/Server/obj/
+/Shared/bin/
+/Shared/obj/
+
+# Local Unity and HybridCLR build products
+/Bundles/
+/HybridCLRData/
+/yoo/
+/Assets.zip
+/.idea/
+/.vscode/
+/Assets/Plugins/NuGet/
+/Assets/Plugins/NuGet.meta
+/Assets/ResourceAssets/Codes/*.dll.bytes*
+/Assets/Resources/PlayerBaseline.json*
+/Assets/StreamingAssets/yoo/
